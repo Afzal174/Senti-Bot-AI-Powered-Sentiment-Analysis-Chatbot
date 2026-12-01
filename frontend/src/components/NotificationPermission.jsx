@@ -1,5 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { requestNotificationPermission, registerTokenWithBackend, isNotificationSupported, getNotificationPermission } from '../utils/firebaseMessaging';
+import {
+  requestNotificationPermission,
+  registerTokenWithBackend,
+  isNotificationSupported,
+  getNotificationPermission,
+} from '../utils/firebaseMessaging';
+import { Bell, CheckCircle2, AlertTriangle, Info } from './Icons';
 
 const NotificationPermission = ({ username }) => {
   const [permissionStatus, setPermissionStatus] = useState('default');
@@ -7,7 +13,6 @@ const NotificationPermission = ({ username }) => {
   const [message, setMessage] = useState('');
 
   useEffect(() => {
-    // Check current permission status
     if (isNotificationSupported()) {
       setPermissionStatus(getNotificationPermission());
     }
@@ -15,7 +20,7 @@ const NotificationPermission = ({ username }) => {
 
   const handleRequestPermission = async () => {
     if (!isNotificationSupported()) {
-      setMessage('Notifications are not supported in this browser');
+      setMessage('Notifications are not supported in this browser.');
       return;
     }
 
@@ -23,30 +28,28 @@ const NotificationPermission = ({ username }) => {
     setMessage('');
 
     try {
-      // Request permission and get FCM token
       const token = await requestNotificationPermission();
-      
+
       if (token) {
         setPermissionStatus('granted');
-        
-        // Register token with backend
+
         if (username) {
           const registered = await registerTokenWithBackend(token, username);
           if (registered) {
-            setMessage('Notifications enabled successfully!');
+            setMessage('Push notifications enabled successfully.');
           } else {
-            setMessage('Notifications enabled, but failed to register with server');
+            setMessage('Notifications enabled, but server registration failed.');
           }
         } else {
-          setMessage('Notifications enabled!');
+          setMessage('Push notifications enabled.');
         }
       } else {
         setPermissionStatus('denied');
-        setMessage('Notification permission denied');
+        setMessage('Notification permission was denied.');
       }
     } catch (error) {
       console.error('Error requesting notification permission:', error);
-      setMessage('Failed to enable notifications');
+      setMessage('Failed to enable notifications.');
     } finally {
       setIsLoading(false);
     }
@@ -55,58 +58,64 @@ const NotificationPermission = ({ username }) => {
   const getPermissionBadge = () => {
     switch (permissionStatus) {
       case 'granted':
-        return <span style={{ color: 'green', marginLeft: '8px' }}>✓ Enabled</span>;
+        return (
+          <span className="notification-status-badge granted">
+            <CheckCircle2 size={12} />
+            <span>Enabled</span>
+          </span>
+        );
       case 'denied':
-        return <span style={{ color: 'red', marginLeft: '8px' }}>✗ Denied</span>;
+        return (
+          <span className="notification-status-badge denied">
+            <AlertTriangle size={12} />
+            <span>Denied</span>
+          </span>
+        );
       default:
-        return <span style={{ color: 'orange', marginLeft: '8px' }}>○ Not Set</span>;
+        return (
+          <span className="notification-status-badge default">
+            <Info size={12} />
+            <span>Not set</span>
+          </span>
+        );
     }
   };
 
   if (!isNotificationSupported()) {
     return (
-      <div style={{ padding: '16px', backgroundColor: '#f5f5f5', borderRadius: '8px', marginBottom: '16px' }}>
-        <p style={{ margin: 0, color: '#666' }}>
-          Notifications are not supported in this browser.
+      <div className="notification-card">
+        <p className="notification-feedback" style={{ marginTop: 0 }}>
+          Browser push notifications are not supported in this browser.
         </p>
       </div>
     );
   }
 
   return (
-    <div style={{ padding: '16px', backgroundColor: '#f5f5f5', borderRadius: '8px', marginBottom: '16px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-        <div>
-          <strong>Push Notifications</strong>
+    <div className="notification-card">
+      <div className="notification-card-row">
+        <div className="notification-card-title">
+          <Bell size={15} />
+          <span>Push Notifications</span>
           {getPermissionBadge()}
         </div>
         {permissionStatus !== 'granted' && (
           <button
+            type="button"
+            className="btn-secondary"
             onClick={handleRequestPermission}
             disabled={isLoading}
-            style={{
-              padding: '8px 16px',
-              backgroundColor: isLoading ? '#ccc' : '#007bff',
-              color: 'white',
-              border: 'none',
-              borderRadius: '4px',
-              cursor: isLoading ? 'not-allowed' : 'pointer'
-            }}
           >
-            {isLoading ? 'Enabling...' : 'Enable Notifications'}
+            {isLoading ? 'Enabling...' : 'Enable'}
           </button>
         )}
       </div>
-      
-      {message && (
-        <p style={{ margin: 0, fontSize: '14px', color: message.includes('successfully') ? 'green' : 'red' }}>
-          {message}
-        </p>
-      )}
-      
+
+      {message && <p className="notification-feedback">{message}</p>}
+
       {permissionStatus === 'denied' && (
-        <p style={{ margin: '8px 0 0 0', fontSize: '12px', color: '#666' }}>
-          You have denied notification permissions. To enable notifications, please update your browser settings.
+        <p className="notification-feedback">
+          Permission is blocked. Update your browser site settings to enable notifications.
         </p>
       )}
     </div>

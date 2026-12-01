@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
+import { BookOpen, PenLine, Save, Loader2, AlertTriangle, Calendar } from '../components/Icons';
 import './Journal.css';
 
 const Journal = ({ user }) => {
@@ -12,12 +13,12 @@ const Journal = ({ user }) => {
   const username = user?.username;
 
   const moods = [
-    { value: 'Happy', emoji: '😊', label: 'Happy' },
-    { value: 'Excited', emoji: '🎉', label: 'Excited' },
-    { value: 'Neutral', emoji: '😐', label: 'Neutral' },
-    { value: 'Sad', emoji: '😢', label: 'Sad' },
-    { value: 'Anxious', emoji: '😰', label: 'Anxious' },
-    { value: 'Angry', emoji: '😤', label: 'Angry' }
+    { value: 'Happy', label: 'Happy' },
+    { value: 'Excited', label: 'Excited' },
+    { value: 'Neutral', label: 'Neutral' },
+    { value: 'Sad', label: 'Sad' },
+    { value: 'Anxious', label: 'Anxious' },
+    { value: 'Angry', label: 'Angry' },
   ];
 
   useEffect(() => {
@@ -35,13 +36,14 @@ const Journal = ({ user }) => {
         const formattedEntries = response.data.entries.map((entry, index) => {
           const contentParts = entry.content.split('\n\n');
           const title = contentParts.length > 1 ? contentParts[0] : `Journal Entry ${index + 1}`;
-          const content = contentParts.length > 1 ? contentParts.slice(1).join('\n\n') : entry.content;
+          const content =
+            contentParts.length > 1 ? contentParts.slice(1).join('\n\n') : entry.content;
           return {
             id: index + 1,
             date: entry.timestamp.split('T')[0],
             title,
             content,
-            mood: 'Neutral'
+            mood: 'Neutral',
           };
         });
         setEntries(formattedEntries);
@@ -58,10 +60,11 @@ const Journal = ({ user }) => {
     e.preventDefault();
     if (newEntry.title && newEntry.content) {
       setSaving(true);
+      setError(null);
       try {
         const response = await axios.post('/api/journal', {
           username,
-          content: `${newEntry.title}\n\n${newEntry.content}`
+          content: `${newEntry.title}\n\n${newEntry.content}`,
         });
 
         if (response.data.success) {
@@ -81,126 +84,150 @@ const Journal = ({ user }) => {
 
   const formatDate = (dateStr) => {
     const date = new Date(dateStr);
-    return date.toLocaleDateString('en-US', { 
-      month: 'long', 
-      day: 'numeric', 
-      year: 'numeric' 
+    return date.toLocaleDateString('en-US', {
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
     });
   };
 
   return (
     <div className="journal-page">
-      <div className="journal-hero">
-        <div className="journal-hero-content">
-          <div className="journal-hero-text">
-            <h1>My Journal</h1>
-            <p>Capture your thoughts, track your emotions, and reflect on your journey of self-discovery</p>
+      <section className="saas-hero">
+        <div className="saas-hero-left">
+          <div className="saas-hero-icon">
+            <BookOpen size={22} />
           </div>
-          <div className="journal-hero-visual">
-            <div className="journal-orb journal-orb-1"></div>
-            <div className="journal-orb journal-orb-2"></div>
-            <div className="journal-book">📔</div>
+          <div className="saas-hero-text">
+            <h2>My Journal</h2>
+            <p>Capture your thoughts, reflect on emotional patterns, and maintain a private log.</p>
           </div>
         </div>
-      </div>
+        <span className="entries-count">
+          {entries.length} {entries.length === 1 ? 'entry' : 'entries'}
+        </span>
+      </section>
+
+      {error && (
+        <div className="journal-error-banner" role="alert">
+          <AlertTriangle size={16} />
+          <span>{error}</span>
+        </div>
+      )}
 
       <div className="journal-main">
-        <div className="new-entry-card-modern">
+        <section className="new-entry-card-modern" aria-label="New journal entry">
           <div className="new-entry-header">
-            <h2>✍️ New Entry</h2>
-            <p>Pour your heart out</p>
+            <div className="new-entry-title-row">
+              <PenLine size={18} />
+              <h3>New Entry</h3>
+            </div>
+            <p>Write freely — entries are stored privately to your account.</p>
           </div>
           <form onSubmit={handleSubmit} className="journal-form">
             <div className="form-group-modern">
-              <label className="form-label">Entry Title</label>
+              <label className="form-label" htmlFor="journal-title">
+                Entry Title
+              </label>
               <input
+                id="journal-title"
                 type="text"
                 className="form-input-modern"
-                placeholder="What's on your mind?"
+                placeholder="Summarize what is on your mind"
                 value={newEntry.title}
-                onChange={(e) => setNewEntry({...newEntry, title: e.target.value})}
+                onChange={(e) => setNewEntry({ ...newEntry, title: e.target.value })}
                 required
               />
             </div>
+
             <div className="form-group-modern">
-              <label className="form-label">How are you feeling?</label>
+              <label className="form-label" htmlFor="journal-mood">
+                Current Emotion
+              </label>
               <select
+                id="journal-mood"
                 className="form-select-modern"
                 value={newEntry.mood}
-                onChange={(e) => setNewEntry({...newEntry, mood: e.target.value})}
+                onChange={(e) => setNewEntry({ ...newEntry, mood: e.target.value })}
               >
-                {moods.map(mood => (
+                {moods.map((mood) => (
                   <option key={mood.value} value={mood.value}>
-                    {mood.emoji} {mood.label}
+                    {mood.label}
                   </option>
                 ))}
               </select>
             </div>
+
             <div className="form-group-modern">
-              <label className="form-label">Your Thoughts</label>
+              <label className="form-label" htmlFor="journal-content">
+                Your Reflections
+              </label>
               <textarea
+                id="journal-content"
                 className="form-textarea-modern"
-                placeholder="Write your reflections here... Let your thoughts flow freely."
+                placeholder="Write your reflections here..."
                 value={newEntry.content}
-                onChange={(e) => setNewEntry({...newEntry, content: e.target.value})}
+                onChange={(e) => setNewEntry({ ...newEntry, content: e.target.value })}
                 required
               />
             </div>
+
             <button type="submit" className="save-entry-btn" disabled={saving}>
               {saving ? (
                 <>
-                  <span>⏳</span>
+                  <Loader2 size={16} />
                   <span>Saving...</span>
                 </>
               ) : (
                 <>
-                  <span>💾</span>
+                  <Save size={16} />
                   <span>Save Entry</span>
                 </>
               )}
             </button>
           </form>
-        </div>
+        </section>
 
-        <div className="entries-section">
+        <section className="entries-section" aria-label="Saved journal reflections">
           <div className="entries-header">
-            <h2>📚 My Reflections</h2>
-            <span className="entries-count">{entries.length} {entries.length === 1 ? 'Entry' : 'Entries'}</span>
+            <h3>Saved Reflections</h3>
           </div>
-          
+
           {loading ? (
-            <div className="journal-loading">
-              <div className="loading-spinner-journal"></div>
-              <p>Loading your journal...</p>
+            <div className="page-loading-state">
+              <Loader2 size={24} className="app-loading-spinner" />
+              <p>Loading your journal entries...</p>
             </div>
           ) : entries.length === 0 ? (
             <div className="empty-state">
-              <span className="empty-state-icon">📝</span>
-              <h3>No entries yet</h3>
-              <p>Start your journaling journey by writing your first entry above</p>
+              <div className="empty-state-icon">
+                <BookOpen size={24} />
+              </div>
+              <h4>No journal entries yet</h4>
+              <p>Use the form on the left to record your first daily reflection.</p>
             </div>
           ) : (
             <div className="entries-list-modern">
-              {entries.map((entry, index) => {
-                const moodInfo = moods.find(m => m.value === entry.mood) || moods[2];
-                return (
-                  <div key={entry.id} className="entry-card-modern" style={{ animationDelay: `${index * 0.1}s` }}>
-                    <div className="entry-card-header">
-                      <div className="entry-title-section">
-                        <h3>{entry.title}</h3>
-                        <span className="entry-date">{formatDate(entry.date)}</span>
-                      </div>
-                      <span className={`entry-mood-badge ${entry.mood.toLowerCase()}`}>
-                        {moodInfo.emoji} {entry.mood}
+              {entries.map((entry) => (
+                <article key={entry.id} className="entry-card-modern">
+                  <div className="entry-card-header">
+                    <div className="entry-title-section">
+                      <h4>{entry.title}</h4>
+                      <span className="entry-date">
+                        <Calendar size={13} />
+                        <span>{formatDate(entry.date)}</span>
                       </span>
                     </div>
-                    <p className="entry-content-modern">{entry.content}</p>
+                    <span className={`entry-mood-badge ${entry.mood.toLowerCase()}`}>
+                      {entry.mood}
+                    </span>
                   </div>
-                );
-              })}
+                  <p className="entry-content-modern">{entry.content}</p>
+                </article>
+              ))}
             </div>
           )}
-        </div>
+        </section>
       </div>
     </div>
   );

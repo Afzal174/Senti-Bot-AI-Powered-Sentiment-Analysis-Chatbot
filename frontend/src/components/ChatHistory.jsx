@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
+import { History, X, Trash2, FolderOpen, Loader2, MessageSquare } from './Icons';
 
 const ChatHistory = ({ user, onLoadChat, isOpen, onClose }) => {
   const [chatSessions, setChatSessions] = useState([]);
@@ -17,7 +18,7 @@ const ChatHistory = ({ user, onLoadChat, isOpen, onClose }) => {
     setLoading(true);
     try {
       const response = await axios.get(`${API_BASE_URL}/chat_sessions`, {
-        params: { username: user?.username || 'anonymous' }
+        params: { username: user?.username || 'anonymous' },
       });
 
       if (response.data.success) {
@@ -30,17 +31,18 @@ const ChatHistory = ({ user, onLoadChat, isOpen, onClose }) => {
     }
   };
 
-  const handleLoadChat = async (sessionId, sessionName) => {
+const handleLoadChat = async (sessionId, sessionName) => {
     try {
       const response = await axios.get(`${API_BASE_URL}/messages/${sessionId}`);
       if (response.data.success && response.data.messages.length > 0) {
-        // Convert database messages to UI format
-        const loadedMessages = response.data.messages.map((msg, index) => ({
-          id: Date.now() + index,
-          timestamp: new Date().toLocaleTimeString(),
-          user: msg.role === 'user' ? msg.content : null,
-          bot: msg.role === 'assistant' ? msg.content : null
-        })).filter(msg => msg.user || msg.bot);
+        const loadedMessages = response.data.messages
+          .map((msg, index) => ({
+            id: Date.now() + index,
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            user: msg.role === 'user' ? msg.content : null,
+            bot: msg.role === 'assistant' ? msg.content : null,
+          }))
+          .filter((msg) => msg.user || msg.bot);
 
         onLoadChat(loadedMessages, sessionId, sessionName);
         onClose();
@@ -52,17 +54,16 @@ const ChatHistory = ({ user, onLoadChat, isOpen, onClose }) => {
   };
 
   const handleDeleteChat = async (sessionId, event) => {
-    event.stopPropagation(); // Prevent loading the chat
+    event.stopPropagation();
 
-    if (!confirm('Are you sure you want to delete this chat?')) {
+    if (!confirm('Are you sure you want to delete this chat session?')) {
       return;
     }
 
     try {
       const response = await axios.delete(`${API_BASE_URL}/chat_sessions/${sessionId}`);
       if (response.data.success) {
-        // Refresh the chat sessions list
-         await loadChatSessions();
+        await loadChatSessions();
       }
     } catch (error) {
       console.error('Error deleting chat:', error);
@@ -71,13 +72,12 @@ const ChatHistory = ({ user, onLoadChat, isOpen, onClose }) => {
   };
 
   const formatDate = (sessionId) => {
-    // Extract timestamp from session ID if it contains one
-    const match = sessionId.match(/session_(\d+)/);
+    const match = sessionId.match(/(\d{13})/);
     if (match) {
-      const timestamp = parseInt(match[1]);
+      const timestamp = parseInt(match[1], 10);
       return new Date(timestamp).toLocaleDateString();
     }
-    return 'Recent';
+    return 'Saved session';
   };
 
   if (!isOpen) return null;
@@ -86,15 +86,26 @@ const ChatHistory = ({ user, onLoadChat, isOpen, onClose }) => {
     <div className="modal-overlay" onClick={onClose}>
       <div className="chat-history-modal" onClick={(e) => e.stopPropagation()}>
         <div className="chat-history-header">
-          <h3>💬 Chat History</h3>
-          <button onClick={onClose} className="close-btn">✕</button>
+          <div className="modal-title-row">
+            <History size={18} />
+            <h3>Chat History</h3>
+          </div>
+          <button type="button" onClick={onClose} className="modal-close" aria-label="Close history">
+            <X size={16} />
+          </button>
         </div>
 
         <div className="chat-history-content">
           {loading ? (
-            <div className="loading">Loading chat history...</div>
+            <div className="loading">
+              <Loader2 size={20} className="app-loading-spinner" />
+              <span>Loading chat history...</span>
+            </div>
           ) : chatSessions.length === 0 ? (
-            <div className="no-chats">No saved chats found</div>
+            <div className="no-chats">
+              <MessageSquare size={24} />
+              <p>No saved conversations found</p>
+            </div>
           ) : (
             <div className="chat-sessions-list">
               {chatSessions.map((session) => (
@@ -109,13 +120,17 @@ const ChatHistory = ({ user, onLoadChat, isOpen, onClose }) => {
                   </div>
                   <div className="session-actions">
                     <button
+                      type="button"
                       className="delete-session-btn"
                       onClick={(e) => handleDeleteChat(session.id, e)}
                       title="Delete this chat"
+                      aria-label="Delete this chat"
                     >
-                      🗑️
+                      <Trash2 size={15} />
                     </button>
-                    <div className="load-icon">📂</div>
+                    <span className="load-icon" title="Open session">
+                      <FolderOpen size={15} />
+                    </span>
                   </div>
                 </div>
               ))}

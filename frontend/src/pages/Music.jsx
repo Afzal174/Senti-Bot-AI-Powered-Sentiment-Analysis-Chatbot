@@ -1,5 +1,22 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
+import {
+  Music2,
+  Smile,
+  Zap,
+  Wind,
+  Meh,
+  Frown,
+  AlertTriangle,
+  Flame,
+  Play,
+  ExternalLink,
+  BrainCircuit,
+  Heart,
+  Sparkles,
+  Loader2,
+  Headphones,
+} from '../components/Icons';
 import './Music.css';
 
 const Music = () => {
@@ -9,13 +26,13 @@ const Music = () => {
   const [error, setError] = useState(null);
 
   const moods = [
-    { key: 'happy', emoji: '😊', label: 'Happy', color: '#10b981' },
-    { key: 'excited', emoji: '🎉', label: 'Excited', color: '#f59e0b' },
-    { key: 'calm', emoji: '😌', label: 'Calm', color: '#06b6d4' },
-    { key: 'neutral', emoji: '😐', label: 'Neutral', color: '#64748b' },
-    { key: 'sad', emoji: '😢', label: 'Sad', color: '#3b82f6' },
-    { key: 'anxious', emoji: '😰', label: 'Anxious', color: '#f97316' },
-    { key: 'angry', emoji: '😤', label: 'Angry', color: '#ef4444' }
+    { key: 'happy', icon: Smile, label: 'Happy' },
+    { key: 'excited', icon: Zap, label: 'Excited' },
+    { key: 'calm', icon: Wind, label: 'Calm' },
+    { key: 'neutral', icon: Meh, label: 'Neutral' },
+    { key: 'sad', icon: Frown, label: 'Sad' },
+    { key: 'anxious', icon: AlertTriangle, label: 'Anxious' },
+    { key: 'angry', icon: Flame, label: 'Angry' },
   ];
 
   useEffect(() => {
@@ -46,69 +63,83 @@ const Music = () => {
   };
 
   const getCurrentMoodInfo = () => {
-    return moods.find(m => m.key === currentMood) || moods[0];
+    return moods.find((m) => m.key === currentMood) || moods[0];
   };
+
+  const ActiveMoodIcon = getCurrentMoodInfo().icon;
 
   return (
     <div className="music-page">
-      <div className="music-hero">
-        <div className="music-hero-content">
-          <div className="music-hero-text">
-            <h1>Music Therapy</h1>
-            <p>Discover curated playlists that match your emotions and uplift your soul through the power of music</p>
+      <section className="saas-hero">
+        <div className="saas-hero-left">
+          <div className="saas-hero-icon">
+            <Music2 size={22} />
           </div>
-          <div className="music-hero-visual">
-            <div className="music-orb music-orb-1"></div>
-            <div className="music-orb music-orb-2"></div>
-            <div className="music-wave">
-              <div className="wave-bar"></div>
-              <div className="wave-bar"></div>
-              <div className="wave-bar"></div>
-              <div className="wave-bar"></div>
-              <div className="wave-bar"></div>
-            </div>
+          <div className="saas-hero-text">
+            <h2>Music Therapy</h2>
+            <p>Discover curated playlists matched to your emotional state and support mental clarity.</p>
           </div>
         </div>
-      </div>
+        <div className="mood-indicator">
+          <ActiveMoodIcon size={15} />
+          <span>{getCurrentMoodInfo().label} mood</span>
+        </div>
+      </section>
 
-      <div className="mood-selector-modern">
+      <section className="mood-selector-modern" aria-label="Mood selection">
         <div className="mood-selector-header">
-          <h2>How are you feeling today?</h2>
-          <p>Select your mood and let us curate the perfect soundtrack for you</p>
+          <h3>Select your current mood</h3>
+          <p>Choose an emotional state to update your recommended tracks</p>
         </div>
         <div className="mood-buttons-grid">
-          {moods.map(mood => (
-            <button
-              key={mood.key}
-              className={`mood-btn-modern ${currentMood === mood.key ? 'active' : ''}`}
-              onClick={() => handleMoodChange(mood.key)}
-            >
-              <span className="mood-emoji">{mood.emoji}</span>
-              <span className="mood-label">{mood.label}</span>
-            </button>
-          ))}
+          {moods.map((mood) => {
+            const Icon = mood.icon;
+            const isActive = currentMood === mood.key;
+            return (
+              <button
+                key={mood.key}
+                type="button"
+                className={`mood-btn-modern ${isActive ? 'active' : ''}`}
+                onClick={() => handleMoodChange(mood.key)}
+                aria-pressed={isActive}
+              >
+                <span className="mood-icon-wrap">
+                  <Icon size={18} />
+                </span>
+                <span className="mood-label">{mood.label}</span>
+              </button>
+            );
+          })}
         </div>
-      </div>
+      </section>
 
-      <div className="recommendations-section">
+      <section className="recommendations-section">
         <div className="recommendations-header">
-          <h2>Recommended for {getCurrentMoodInfo().label}</h2>
-          <span className="mood-indicator">
-            {getCurrentMoodInfo().emoji} {getCurrentMoodInfo().label} Vibes
+          <h3>Recommended for {getCurrentMoodInfo().label}</h3>
+          <span className="recommendations-count">
+            {recommendations.length} {recommendations.length === 1 ? 'track' : 'tracks'}
           </span>
         </div>
-        
+
         {loading ? (
-          <div className="music-loading">
-            <div className="loading-spinner-music"></div>
-            <p>Curating the perfect playlist for you...</p>
+          <div className="page-loading-state">
+            <Loader2 size={24} className="app-loading-spinner" />
+            <p>Curating tracks for your mood...</p>
           </div>
         ) : error ? (
-          <div className="music-error">{error}</div>
+          <div className="music-error" role="alert">
+            <AlertTriangle size={18} />
+            <span>{error}</span>
+          </div>
+        ) : recommendations.length === 0 ? (
+          <div className="music-empty">
+            <Headphones size={24} />
+            <p>No tracks available for this mood right now.</p>
+          </div>
         ) : (
           <div className="music-grid-modern">
-            {recommendations.map((song, index) => (
-              <div key={song.id} className="music-card-modern" style={{ animationDelay: `${index * 0.1}s` }}>
+            {recommendations.map((song) => (
+              <div key={song.id} className="music-card-modern">
                 <div className="music-image-container">
                   {song.album_image ? (
                     <img
@@ -117,59 +148,82 @@ const Music = () => {
                       className="music-image-modern"
                     />
                   ) : (
-                    <div className="no-image-modern">🎵</div>
+                    <div className="no-image-modern">
+                      <Music2 size={32} />
+                    </div>
                   )}
-                  <div className="music-image-overlay">
-                    <div className="play-button">▶</div>
-                  </div>
+                  <a
+                    href={song.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="music-image-overlay"
+                    aria-label={`Play ${song.name} on Spotify`}
+                  >
+                    <span className="play-button">
+                      <Play size={18} />
+                    </span>
+                  </a>
                 </div>
                 <div className="music-info-modern">
-                  <h4 className="music-title">{song.name}</h4>
-                  <p className="music-artist">{song.artist}</p>
+                  <h4 className="music-title" title={song.name}>
+                    {song.name}
+                  </h4>
+                  <p className="music-artist" title={song.artist}>
+                    {song.artist}
+                  </p>
                   <a
                     href={song.url}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="spotify-btn"
                   >
-                    <span>🎧</span>
-                    <span>Listen on Spotify</span>
+                    <Headphones size={14} />
+                    <span>Open in Spotify</span>
+                    <ExternalLink size={13} />
                   </a>
                 </div>
               </div>
             ))}
           </div>
         )}
-      </div>
+      </section>
 
-      <div className="benefits-section">
+      <section className="benefits-section">
         <div className="benefits-header">
-          <h2>Why Music Therapy?</h2>
-          <p>The science behind music's healing power</p>
+          <h3>How Music Supports Well-Being</h3>
+          <p>Evidence-informed benefits of intentional listening</p>
         </div>
         <div className="benefits-grid">
           <div className="benefit-card">
-            <span className="benefit-icon">🎵</span>
+            <div className="benefit-icon">
+              <Music2 size={18} />
+            </div>
             <h4>Mood Regulation</h4>
-            <p>Music helps regulate emotions and reduce stress by activating pleasure centers in the brain</p>
+            <p>Intentional listening can help ease tension and support calmer emotional transitions.</p>
           </div>
           <div className="benefit-card">
-            <span className="benefit-icon">🧠</span>
-            <h4>Cognitive Enhancement</h4>
-            <p>Listening to music can improve focus, memory, and enhance cognitive performance</p>
+            <div className="benefit-icon">
+              <BrainCircuit size={18} />
+            </div>
+            <h4>Cognitive Focus</h4>
+            <p>Ambient and instrumental tracks help reduce distraction during reflection or work.</p>
           </div>
           <div className="benefit-card">
-            <span className="benefit-icon">❤️</span>
-            <h4>Emotional Healing</h4>
-            <p>Music therapy has proven effective in treating anxiety, depression, and emotional trauma</p>
+            <div className="benefit-icon">
+              <Heart size={18} />
+            </div>
+            <h4>Emotional Grounding</h4>
+            <p>Familiar melodies offer comfort and grounding during stressful moments.</p>
           </div>
           <div className="benefit-card">
-            <span className="benefit-icon">✨</span>
-            <h4>Endorphin Release</h4>
-            <p>Favorite songs trigger dopamine release, naturally boosting your mood and energy</p>
+            <div className="benefit-icon">
+              <Sparkles size={18} />
+            </div>
+            <h4>Positive Momentum</h4>
+            <p>Uplifting rhythms can gently reinforce energy and motivation throughout the day.</p>
           </div>
         </div>
-      </div>
+      </section>
     </div>
   );
 };

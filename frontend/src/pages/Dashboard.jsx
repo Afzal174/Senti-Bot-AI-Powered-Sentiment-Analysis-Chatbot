@@ -1,7 +1,31 @@
 import React, { useState, useEffect } from 'react';
-import { PieChart, Pie, Cell, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import {
+  PieChart,
+  Pie,
+  Cell,
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+} from 'recharts';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
+import {
+  MessageSquare,
+  Activity,
+  Target,
+  BookOpen,
+  Music2,
+  HeartPulse,
+  ArrowRight,
+  ArrowUpRight,
+  BrainCircuit,
+  Loader2,
+  Clock,
+} from '../components/Icons';
 import './Dashboard.css';
 
 const Dashboard = ({ user }) => {
@@ -10,9 +34,10 @@ const Dashboard = ({ user }) => {
   const [weeklyData, setWeeklyData] = useState([]);
   const [stats, setStats] = useState({
     totalChats: 0,
-    averageMood: 0,
+    averageMood: null,
     goalsCompleted: 0,
-    journalEntries: 0
+    totalGoals: 0,
+    journalEntries: 0,
   });
   const [recentActivity, setRecentActivity] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -26,33 +51,46 @@ const Dashboard = ({ user }) => {
   const loadDashboardData = async () => {
     setLoading(true);
     try {
-      const sampleMoodData = {
-        'Happy': 5,
-        'Neutral': 3,
-        'Sad': 2,
-        'Anxious': 1
-      };
-      processMoodData(sampleMoodData);
+      const [moodRes, goalsRes, journalRes, chatRes] = await Promise.allSettled([
+        axios.get('/api/mood_history', { params: { username: user.username } }),
+        axios.get('/api/goals', { params: { username: user.username } }),
+        axios.get('/api/journal', { params: { username: user.username } }),
+        axios.get('/api/chat_sessions', { params: { username: user.username } }),
+      ]);
 
-      const goalsResponse = await axios.get(`/api/goals?username=${user.username}`);
-      if (goalsResponse.data.success) {
-        const goals = goalsResponse.data.goals;
-        const completedGoals = goals.filter(goal => goal.status === 'Completed').length;
-        setStats(prev => ({ ...prev, goalsCompleted: completedGoals }));
-      }
+      const moodHistory =
+        moodRes.status === 'fulfilled' && moodRes.value.data?.success
+          ? moodRes.value.data.mood_history || {}
+          : {};
 
-      const journalResponse = await axios.get(`/api/journal?username=${user.username}`);
-      if (journalResponse.data.success) {
-        setStats(prev => ({ ...prev, journalEntries: journalResponse.data.entries.length }));
-      }
+      const goals =
+        goalsRes.status === 'fulfilled' && goalsRes.value.data?.success
+          ? goalsRes.value.data.goals || []
+          : [];
 
-      const chatResponse = await axios.get(`/api/chat_sessions?username=${user.username}`);
-      if (chatResponse.data.success) {
-        setStats(prev => ({ ...prev, totalChats: chatResponse.data.sessions.length }));
-      }
+      const entries =
+        journalRes.status === 'fulfilled' && journalRes.value.data?.success
+          ? journalRes.value.data.entries || []
+          : [];
 
-      generateRecentActivity();
+      const sessions =
+        chatRes.status === 'fulfilled' && chatRes.value.data?.success
+          ? chatRes.value.data.sessions || []
+          : [];
 
+      const avgMood = processMoodData(moodHistory);
+      const completedGoals = goals.filter((goal) => goal.status === 'Completed').length;
+
+      setStats({
+        totalChats: sessions.length,
+        averageMood: avgMood,
+        goalsCompleted: completedGoals,
+        totalGoals: goals.length,
+        journalEntries: entries.length,
+      });
+
+      buildWeeklyTrend(entries, sessions);
+      buildRecentActivity(sessions, entries, goals);
     } catch (error) {
       console.error('Error loading dashboard data:', error);
     } finally {
@@ -62,105 +100,147 @@ const Dashboard = ({ user }) => {
 
   const processMoodData = (moodHistory) => {
     const moodColors = {
-      'Happy': '#10b981',
-      'Sad': '#ef4444',
-      'Anxious': '#f59e0b',
-      'Angry': '#dc2626',
-      'Neutral': '#64748b'
+      Happy: '#10B981',
+      Neutral: '#6366F1',
+      Anxious: '#F59E0B',
+      Sad: '#818CF8',
+      Angry: '#EF4444',
     };
 
     const moodCounts = {};
-    Object.keys(moodHistory).forEach(mood => {
-      moodCounts[mood] = moodHistory[mood];
+    Object.keys(moodHistory).forEach((mood) => {
+      if (moodHistory[mood] > 0) {
+        moodCounts[mood] = moodHistory[mood];
+      }
     });
 
     const total = Object.values(moodCounts).reduce((sum, count) => sum + count, 0);
-    const pieData = Object.keys(moodCounts).map(mood => ({
+    const pieData = Object.keys(moodCounts).map((mood) => ({
       name: mood,
       value: moodCounts[mood],
-      color: moodColors[mood] || '#64748b'
+      color: moodColors[mood] || '#9CA3AF',
     }));
 
     setMoodData(pieData);
 
-    const moodValues = { 'Happy': 9, 'Neutral': 6, 'Sad': 3, 'Anxious': 4, 'Angry': 2 };
-    let weightedSum = 0;
-    Object.keys(moodCounts).forEach(mood => {
-      weightedSum += moodValues[mood] * moodCounts[mood];
-    });
-    const averageMood = total > 0 ? (weightedSum / total).toFixed(1) : 0;
-    setStats(prev => ({ ...prev, averageMood }));
+    if (total === 0) {
+      return null;
+    }
 
-    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    const weeklyMood = days.map((day, index) => ({
-      day,
-      mood: Math.floor(Math.random() * 3) + 6
-    }));
-    setWeeklyData(weeklyMood);
+    const moodValues = { Happy: 9, Neutral: 6, Sad: 3, Anxious: 4, Angry: 2 };
+    let weightedSum = 0;
+    Object.keys(moodCounts).forEach((mood) => {
+      const weight = moodValues[mood] ?? 5;
+      weightedSum += weight * moodCounts[mood];
+    });
+    return Number((weightedSum / total).toFixed(1));
   };
 
-  const generateRecentActivity = () => {
-    const activities = [
-      {
-        icon: '💬',
-        content: 'Started a new chat session',
-        time: '2 hours ago',
-        type: 'chat'
-      },
-      {
-        icon: '🎵',
-        content: 'Discovered mood-based music recommendations',
-        time: '1 day ago',
-        type: 'music'
-      },
-      {
-        icon: '📝',
-        content: 'Wrote a reflection in journal',
-        time: '2 days ago',
-        type: 'journal'
-      },
-      {
-        icon: '🎯',
-        content: 'Completed goal: "Practice mindfulness"',
-        time: '3 days ago',
-        type: 'goal'
-      },
-      {
-        icon: '🧘',
-        content: 'Completed breathing exercise',
-        time: '4 days ago',
-        type: 'wellness'
+  const buildWeeklyTrend = (entries, sessions) => {
+    const today = new Date();
+    const dayBuckets = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(today);
+      d.setDate(today.getDate() - i);
+      const iso = d.toISOString().split('T')[0];
+      const label = d.toLocaleDateString('en-US', { weekday: 'short' });
+      dayBuckets.push({ iso, day: label, checkIns: 0 });
+    }
+
+    entries.forEach((entry) => {
+      if (!entry.timestamp) return;
+      const iso = entry.timestamp.split('T')[0];
+      const bucket = dayBuckets.find((b) => b.iso === iso);
+      if (bucket) {
+        bucket.checkIns += 1;
       }
-    ];
-    setRecentActivity(activities);
+    });
+
+    sessions.forEach((session) => {
+      const match = session.id?.match(/(\d{13})/);
+      if (match) {
+        const iso = new Date(parseInt(match[1], 10)).toISOString().split('T')[0];
+        const bucket = dayBuckets.find((b) => b.iso === iso);
+        if (bucket) {
+          bucket.checkIns += 1;
+        }
+      }
+    });
+
+    setWeeklyData(dayBuckets);
+  };
+
+  const buildRecentActivity = (sessions, entries, goals) => {
+    const activities = [];
+
+    sessions.slice(0, 2).forEach((session) => {
+      activities.push({
+        icon: MessageSquare,
+        content: session.name || 'AI Assistant conversation',
+        meta: 'Chat session',
+        path: '/chat',
+      });
+    });
+
+    entries.slice(0, 2).forEach((entry) => {
+      const firstLine = (entry.content || '').split('\n\n')[0] || 'Journal reflection';
+      const dateLabel = entry.timestamp
+        ? new Date(entry.timestamp).toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric',
+          })
+        : 'Journal entry';
+      activities.push({
+        icon: BookOpen,
+        content: firstLine,
+        meta: `Journal · ${dateLabel}`,
+        path: '/journal',
+      });
+    });
+
+    goals.slice(0, 2).forEach((goal) => {
+      const title = (goal.content || '').split('\n')[0] || 'Wellness goal';
+      activities.push({
+        icon: Target,
+        content: title,
+        meta: `Goal · ${goal.status}`,
+        path: '/goals',
+      });
+    });
+
+    setRecentActivity(activities.slice(0, 5));
   };
 
   const quickActions = [
-    { icon: '💬', label: 'Start Chat', path: '/chat', gradient: 'linear-gradient(135deg, #6366f1 0%, #3b82f6 100%)' },
-    { icon: '📝', label: 'Write Journal', path: '/journal', gradient: 'linear-gradient(135deg, #10b981 0%, #059669 100%)' },
-    { icon: '🎯', label: 'Set Goal', path: '/goals', gradient: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)' },
-    { icon: '🧘', label: 'Wellness Tools', path: '/wellness', gradient: 'linear-gradient(135deg, #ec4899 0%, #be185d 100%)' },
-    { icon: '🎵', label: 'Music Therapy', path: '/music', gradient: 'linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%)' }
+    { icon: MessageSquare, label: 'Start AI Conversation', desc: 'Talk with SentiBot', path: '/chat' },
+    { icon: BookOpen, label: 'Write Journal Entry', desc: 'Log daily thoughts', path: '/journal' },
+    { icon: Target, label: 'Set a Wellness Goal', desc: 'Track new milestones', path: '/goals' },
+    { icon: HeartPulse, label: 'Wellness Sanctuary', desc: 'Breathing & meditation', path: '/wellness' },
+    { icon: Music2, label: 'Music Therapy', desc: 'Match tracks to mood', path: '/music' },
   ];
+
+  const hasWeeklyActivity = weeklyData.some((d) => d.checkIns > 0);
 
   const CustomTooltip = ({ active, payload }) => {
     if (active && payload && payload.length) {
       return (
         <div className="custom-tooltip">
           <p className="tooltip-label">{payload[0].name}</p>
-          <p className="tooltip-value">{payload[0].value} times</p>
+          <p className="tooltip-value">{payload[0].value} messages</p>
         </div>
       );
     }
     return null;
   };
 
-  const CustomBarTooltip = ({ active, payload, label }) => {
+  const CustomAreaTooltip = ({ active, payload, label }) => {
     if (active && payload && payload.length) {
       return (
         <div className="custom-tooltip">
           <p className="tooltip-label">{label}</p>
-          <p className="tooltip-value">Mood: {payload[0].value}/10</p>
+          <p className="tooltip-value">
+            {payload[0].value} {payload[0].value === 1 ? 'check-in' : 'check-ins'}
+          </p>
         </div>
       );
     }
@@ -170,8 +250,8 @@ const Dashboard = ({ user }) => {
   if (loading) {
     return (
       <div className="dashboard-page">
-        <div className="dashboard-loading">
-          <div className="loading-spinner"></div>
+        <div className="page-loading-state">
+          <Loader2 size={24} className="app-loading-spinner" />
           <p>Loading your wellness dashboard...</p>
         </div>
       </div>
@@ -180,182 +260,263 @@ const Dashboard = ({ user }) => {
 
   return (
     <div className="dashboard-page">
-      <div className="dashboard-hero">
-        <div className="hero-content">
-          <h1 className="hero-title">
-            Welcome back, <span className="hero-username">{user?.username || 'User'}</span>
-          </h1>
-          <p className="hero-subtitle">Your emotional wellness journey at a glance</p>
-          <div className="hero-stats">
-            <div className="hero-stat">
-              <span className="hero-stat-value">{stats.totalChats}</span>
-              <span className="hero-stat-label">Chat Sessions</span>
-            </div>
-            <div className="hero-stat-divider"></div>
-            <div className="hero-stat">
-              <span className="hero-stat-value">{stats.journalEntries}</span>
-              <span className="hero-stat-label">Reflections</span>
-            </div>
-            <div className="hero-stat-divider"></div>
-            <div className="hero-stat">
-              <span className="hero-stat-value">{stats.goalsCompleted}</span>
-              <span className="hero-stat-label">Goals Achieved</span>
-            </div>
+      <section className="saas-hero dashboard-welcome">
+        <div className="saas-hero-left">
+          <div className="saas-hero-icon">
+            <BrainCircuit size={22} />
+          </div>
+          <div className="saas-hero-text">
+            <h2>Welcome back, {user?.username || 'User'}</h2>
+            <p>Track your emotional wellness metrics, conversations, and personal progress.</p>
           </div>
         </div>
-        <div className="hero-visual">
-          <div className="hero-orb orb-1"></div>
-          <div className="hero-orb orb-2"></div>
-          <div className="hero-orb orb-3"></div>
-        </div>
-      </div>
+        <button type="button" className="btn-primary" onClick={() => navigate('/chat')}>
+          <MessageSquare size={16} />
+          <span>New Conversation</span>
+        </button>
+      </section>
 
-      <div className="stats-grid">
-        <div className="stat-card stat-card-primary">
+      <section className="stats-grid" aria-label="Key wellness metrics">
+        <div className="stat-card">
           <div className="stat-card-header">
-            <div className="stat-icon">💬</div>
-            <span className="stat-badge">Active</span>
+            <div className="stat-icon">
+              <MessageSquare size={18} />
+            </div>
+            <span className="stat-badge">Conversations</span>
           </div>
           <h3>Total Chats</h3>
           <div className="stat-number">{stats.totalChats}</div>
-          <p className="stat-change positive">↗ Conversations with SentiBot</p>
+          <p className="stat-change">
+            <ArrowUpRight size={14} />
+            <span>Saved and active sessions</span>
+          </p>
         </div>
-        <div className="stat-card stat-card-success">
+
+        <div className="stat-card">
           <div className="stat-card-header">
-            <div className="stat-icon">😊</div>
-            <span className="stat-badge">Well-being</span>
+            <div className="stat-icon stat-icon-success">
+              <Activity size={18} />
+            </div>
+            <span className="stat-badge stat-badge-success">Sentiment</span>
           </div>
           <h3>Average Mood</h3>
-          <div className="stat-number">{stats.averageMood}<span className="stat-number-suffix">/10</span></div>
-          <p className="stat-change positive">Based on your interactions</p>
+          <div className="stat-number">
+            {stats.averageMood !== null ? (
+              <>
+                {stats.averageMood}
+                <span className="stat-number-suffix">/10</span>
+              </>
+            ) : (
+              '—'
+            )}
+          </div>
+          <p className="stat-change">
+            {stats.averageMood !== null
+              ? 'Weighted from recorded mood telemetry'
+              : 'No mood telemetry recorded yet'}
+          </p>
         </div>
-        <div className="stat-card stat-card-warning">
+
+        <div className="stat-card">
           <div className="stat-card-header">
-            <div className="stat-icon">🎯</div>
-            <span className="stat-badge">Progress</span>
+            <div className="stat-icon stat-icon-warning">
+              <Target size={18} />
+            </div>
+            <span className="stat-badge stat-badge-warning">Milestones</span>
           </div>
           <h3>Goals Completed</h3>
-          <div className="stat-number">{stats.goalsCompleted}</div>
-          <p className="stat-change positive">Great achievement!</p>
+          <div className="stat-number">
+            {stats.goalsCompleted}
+            {stats.totalGoals > 0 && (
+              <span className="stat-number-suffix">/{stats.totalGoals}</span>
+            )}
+          </div>
+          <p className="stat-change">
+            {stats.totalGoals > 0
+              ? `${Math.round((stats.goalsCompleted / stats.totalGoals) * 100)}% completion rate`
+              : 'No goals created yet'}
+          </p>
         </div>
-        <div className="stat-card stat-card-info">
+
+        <div className="stat-card">
           <div className="stat-card-header">
-            <div className="stat-icon">📝</div>
-            <span className="stat-badge">Growth</span>
+            <div className="stat-icon">
+              <BookOpen size={18} />
+            </div>
+            <span className="stat-badge">Reflections</span>
           </div>
           <h3>Journal Entries</h3>
           <div className="stat-number">{stats.journalEntries}</div>
-          <p className="stat-change positive">Self-reflection count</p>
+          <p className="stat-change">Total private reflections saved</p>
         </div>
-      </div>
+      </section>
 
-      <div className="charts-section">
-        <div className="chart-card chart-card-large">
+      <section className="charts-section" aria-label="Analytics charts">
+        <div className="chart-card">
           <div className="chart-card-header">
             <div>
-              <h3>🧠 Mood Distribution</h3>
-              <p className="chart-subtitle">Emotional patterns from your conversations</p>
+              <h3>Mood Distribution</h3>
+              <p className="chart-subtitle">Emotional breakdown from recorded mood history</p>
             </div>
-            <div className="chart-legend">
-              {moodData.map((entry, index) => (
-                <div key={index} className="legend-item">
-                  <span className="legend-color" style={{ backgroundColor: entry.color }}></span>
-                  <span className="legend-label">{entry.name}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-          <ResponsiveContainer width="100%" height={320}>
-            <PieChart>
-              <Pie
-                data={moodData}
-                cx="50%"
-                cy="50%"
-                innerRadius={70}
-                outerRadius={110}
-                paddingAngle={4}
-                dataKey="value"
-              >
-                {moodData.map((entry, index) => (
-                  <Cell key={`cell-${index}`} fill={entry.color} stroke="rgba(0,0,0,0.3)" strokeWidth={2} />
+            {moodData.length > 0 && (
+              <div className="chart-legend">
+                {moodData.map((entry) => (
+                  <div key={entry.name} className="legend-item">
+                    <span className="legend-color" style={{ backgroundColor: entry.color }}></span>
+                    <span className="legend-label">{entry.name}</span>
+                  </div>
                 ))}
-              </Pie>
-              <Tooltip content={<CustomTooltip />} />
-            </PieChart>
-          </ResponsiveContainer>
+              </div>
+            )}
+          </div>
+
+          {moodData.length === 0 ? (
+            <div className="chart-empty-state">
+              <Activity size={24} />
+              <p>No mood distribution data yet</p>
+              <span>Recorded sentiment entries from your conversations will appear here.</span>
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height={280}>
+              <PieChart>
+                <Pie
+                  data={moodData}
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={64}
+                  outerRadius={98}
+                  paddingAngle={4}
+                  dataKey="value"
+                >
+                  {moodData.map((entry, index) => (
+                    <Cell
+                      key={`cell-${index}`}
+                      fill={entry.color}
+                      stroke="var(--bg-surface)"
+                      strokeWidth={2}
+                    />
+                  ))}
+                </Pie>
+                <Tooltip content={<CustomTooltip />} />
+              </PieChart>
+            </ResponsiveContainer>
+          )}
         </div>
 
-        <div className="chart-card chart-card-large">
+        <div className="chart-card">
           <div className="chart-card-header">
             <div>
-              <h3>📈 Weekly Mood Trend</h3>
-              <p className="chart-subtitle">Your emotional journey this week</p>
+              <h3>7-Day Activity Trend</h3>
+              <p className="chart-subtitle">Daily chats and journal check-ins over the past week</p>
             </div>
           </div>
-          <ResponsiveContainer width="100%" height={320}>
-            <AreaChart data={weeklyData}>
-              <defs>
-                <linearGradient id="colorMood" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#6366f1" stopOpacity={0.8}/>
-                  <stop offset="95%" stopColor="#6366f1" stopOpacity={0.1}/>
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(99, 102, 241, 0.2)" />
-              <XAxis dataKey="day" stroke="#64748b" />
-              <YAxis domain={[0, 10]} stroke="#64748b" />
-              <Tooltip content={<CustomBarTooltip />} />
-              <Area type="monotone" dataKey="mood" stroke="#6366f1" strokeWidth={3} fillOpacity={1} fill="url(#colorMood)" />
-            </AreaChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
 
-      <div className="bottom-section">
+          {!hasWeeklyActivity ? (
+            <div className="chart-empty-state">
+              <Clock size={24} />
+              <p>No recent activity in the past 7 days</p>
+              <span>Start a chat or write a journal entry to see your weekly engagement trend.</span>
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height={280}>
+              <AreaChart data={weeklyData}>
+                <defs>
+                  <linearGradient id="colorActivity" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#6366F1" stopOpacity={0.35} />
+                    <stop offset="95%" stopColor="#6366F1" stopOpacity={0.02} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
+                <XAxis dataKey="day" stroke="var(--text-muted)" fontSize={12} />
+                <YAxis allowDecimals={false} stroke="var(--text-muted)" fontSize={12} />
+                <Tooltip content={<CustomAreaTooltip />} />
+                <Area
+                  type="monotone"
+                  dataKey="checkIns"
+                  stroke="#6366F1"
+                  strokeWidth={2}
+                  fillOpacity={1}
+                  fill="url(#colorActivity)"
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          )}
+        </div>
+      </section>
+
+      <section className="bottom-section">
         <div className="activity-card">
           <div className="activity-card-header">
-            <h3>🕒 Recent Activity</h3>
-            <span className="activity-badge">Latest</span>
+            <div>
+              <h3>Recent Activity</h3>
+              <p className="actions-subtitle">Latest items from your workspace</p>
+            </div>
+            <span className="activity-badge">{recentActivity.length} items</span>
           </div>
-          <div className="activity-list">
-            {recentActivity.map((activity, index) => (
-              <div key={index} className="activity-item" style={{ animationDelay: `${index * 0.1}s` }}>
-                <div className={`activity-icon-wrapper activity-${activity.type}`}>
-                  <span className="activity-icon">{activity.icon}</span>
-                </div>
-                <div className="activity-content">
-                  <p className="activity-text">{activity.content}</p>
-                  <span className="activity-time">{activity.time}</span>
-                </div>
-                <div className="activity-arrow">→</div>
-              </div>
-            ))}
-          </div>
+
+          {recentActivity.length === 0 ? (
+            <div className="activity-empty-state">
+              <Clock size={22} />
+              <p>No recent activity yet</p>
+              <span>Your latest conversations, reflections, and goals will show up here.</span>
+            </div>
+          ) : (
+            <div className="activity-list">
+              {recentActivity.map((activity, index) => {
+                const Icon = activity.icon;
+                return (
+                  <button
+                    key={index}
+                    type="button"
+                    className="activity-item"
+                    onClick={() => navigate(activity.path)}
+                  >
+                    <div className="activity-icon-wrapper">
+                      <Icon size={17} />
+                    </div>
+                    <div className="activity-content">
+                      <p className="activity-text">{activity.content}</p>
+                      <span className="activity-time">{activity.meta}</span>
+                    </div>
+                    <ArrowRight size={16} className="activity-arrow" />
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         <div className="actions-card">
           <div className="actions-card-header">
-            <h3>⚡ Quick Actions</h3>
-            <p className="actions-subtitle">Jump into your wellness activities</p>
+            <div>
+              <h3>Quick Actions</h3>
+              <p className="actions-subtitle">Jump directly into a wellness tool</p>
+            </div>
           </div>
           <div className="action-buttons-grid">
-            {quickActions.map((action, index) => (
-              <button 
-                key={index} 
-                className="action-btn-modern" 
-                style={{ 
-                  background: action.gradient,
-                  animationDelay: `${index * 0.1}s`
-                }}
-                onClick={() => navigate(action.path)}
-              >
-                <span className="action-btn-icon">{action.icon}</span>
-                <span className="action-btn-label">{action.label}</span>
-                <span className="action-btn-arrow">→</span>
-              </button>
-            ))}
+            {quickActions.map((action) => {
+              const Icon = action.icon;
+              return (
+                <button
+                  key={action.path}
+                  type="button"
+                  className="action-btn-modern"
+                  onClick={() => navigate(action.path)}
+                >
+                  <div className="action-btn-icon">
+                    <Icon size={17} />
+                  </div>
+                  <div className="action-btn-copy">
+                    <span className="action-btn-label">{action.label}</span>
+                    <span className="action-btn-desc">{action.desc}</span>
+                  </div>
+                  <ArrowRight size={16} className="action-btn-arrow" />
+                </button>
+              );
+            })}
           </div>
         </div>
-      </div>
+      </section>
     </div>
   );
 };

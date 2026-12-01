@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import { Mic, MicOff, Send, Loader2 } from './Icons';
 
 const ChatInput = ({ onSendMessage, loading }) => {
   const [input, setInput] = useState('');
@@ -54,33 +55,38 @@ const ChatInput = ({ onSendMessage, loading }) => {
 
   return (
     <form onSubmit={handleSubmit} className="chat-input-modern">
-      <div className="chat-input-container">
-        <input
-          type="text"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="Type your message here..."
-          disabled={loading}
-          className="chat-input-field"
-        />
-        <div className="chat-input-actions">
-          <button
-            type="button"
-            className={`chat-input-btn voice-btn ${isListening ? 'listening' : ''}`}
-            onClick={isListening ? stopListening : startListening}
+      <div className="chat-input-inner">
+        <div className="chat-input-container">
+          <input
+            type="text"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder="Share how you're feeling or ask anything..."
             disabled={loading}
-            title={isListening ? "Stop listening" : "Start voice input"}
-          >
-            {isListening ? '🎙️' : '🎤'}
-          </button>
-          <button 
-            type="submit" 
-            className="chat-input-btn send-btn" 
-            disabled={loading || !input.trim()}
-            title="Send message"
-          >
-            {loading ? '⏳' : '➤'}
-          </button>
+            className="chat-input-field"
+            aria-label="Chat message input"
+          />
+          <div className="chat-input-actions">
+            <button
+              type="button"
+              className={`chat-input-btn voice-btn ${isListening ? 'listening' : ''}`}
+              onClick={isListening ? stopListening : startListening}
+              disabled={loading}
+              title={isListening ? 'Stop voice input' : 'Start voice input'}
+              aria-label={isListening ? 'Stop voice input' : 'Start voice input'}
+            >
+              {isListening ? <MicOff size={17} /> : <Mic size={17} />}
+            </button>
+            <button
+              type="submit"
+              className="chat-input-btn send-btn"
+              disabled={loading || !input.trim()}
+              title="Send message"
+              aria-label="Send message"
+            >
+              {loading ? <Loader2 size={17} /> : <Send size={17} />}
+            </button>
+          </div>
         </div>
       </div>
     </form>

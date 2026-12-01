@@ -18,6 +18,16 @@ import spotipy
 from spotipy.oauth2 import SpotifyClientCredentials
 from spotipy.exceptions import SpotifyException, SpotifyBaseException
 
+try:
+    from openai import OpenAI
+except ImportError:
+    OpenAI = None
+
+try:
+    from huggingface_hub import InferenceClient
+except ImportError:
+    InferenceClient = None
+
 # Initialize Flask app
 app = Flask(__name__)
 CORS(app, resources={
@@ -34,6 +44,33 @@ twilio_client = None
 
 # Load environment variables
 load_dotenv()
+
+# Initialize OpenRouter and HuggingFace clients (optional)
+openrouter_client = None
+openrouter_api_key = os.getenv("OPENROUTER_API_KEY")
+if openrouter_api_key:
+    try:
+        from openai import OpenAI
+        openrouter_client = OpenAI(
+            base_url="https://openrouter.ai/api/v1",
+            api_key=openrouter_api_key,
+        )
+        print("OpenRouter client initialized successfully")
+    except Exception as e:
+        print(f"Error initializing OpenRouter client: {e}")
+        openrouter_client = None
+
+huggingface_api_key = os.getenv("HUGGINGFACE_API_KEY")
+if huggingface_api_key:
+    try:
+        from huggingface_hub import InferenceClient
+        huggingface_client = InferenceClient(token=huggingface_api_key)
+        print("HuggingFace client initialized successfully")
+    except Exception as e:
+        print(f"Error initializing HuggingFace client: {e}")
+        huggingface_client = None
+else:
+    huggingface_client = None
 
 # Initialize Twilio client after loading environment variables
 twilio_phone = os.getenv("TWILIO_PHONE_NUMBER")
@@ -798,6 +835,26 @@ def delete_chat_session(session_id):
 
     return jsonify({"success": True})
 
+
+@app.route('/api/chat_sessions/<session_id>', methods=['PUT'])
+def update_chat_session(session_id):
+    """Update a chat session (e.g., rename)"""
+    data = request.json
+    session_name = data.get('session_name')
+    username = data.get('username') or 'anonymous'
+
+    if not session_name:
+        return jsonify({"success": False, "error": "Session name required"}), 400
+
+    conn = sqlite3.connect('sentibot.db')
+    c = conn.cursor()
+    c.execute("UPDATE chat_sessions SET session_name = ? WHERE session_id = ? AND username = ?",
+              (session_name, session_id, username))
+    conn.commit()
+    conn.close()
+
+    return jsonify({"success": True})
+
 @app.route('/api/wellness/affirmation', methods=['GET'])
 def get_affirmation():
     """Get a random positive affirmation"""
@@ -1082,24 +1139,26 @@ if __name__ == '__main__':
     print("Starting SentiBot API Server...")
     print("Server running at: http://localhost:5000")
     print("API endpoints:")
-    print("   - POST /api/analyze - Analyze sentiment")
-    print("   - POST /api/clear - Clear conversation history")
-    print("   - GET /api/health - Health check")
-    print("   - POST /api/login - User login")
-    print("   - POST /api/signup - User signup")
-    print("   - GET /api/chat_sessions - Get chat sessions")
-    print("   - GET /api/messages/<session_id> - Get messages")
-    print("   - DELETE /api/chat_sessions/<session_id> - Delete session")
-    print("   - GET /api/wellness/affirmation - Get affirmation")
-    print("   - GET /api/wellness/breathing - Get breathing exercise")
-    print("   - GET /api/wellness/meditation - Get meditation")
-    print("   - GET /api/music/recommend - Get music recommendations")
-    print("   - POST /api/journal - Save journal entry")
-    print("   - GET /api/journal - Get journal entries")
-    print("   - POST /api/goals - Save goal")
-    print("   - GET /api/goals - Get goals")
-    print("   - PUT /api/goals/<goal_id> - Update goal status")
-    print("   - DELETE /api/goals/<goal_id> - Delete goal")
-    print("   - GET /api/mood_history - Get mood history")
-    print("   - PUT /api/profile - Update profile")
+    "   - POST /api/analyze - Analyze sentiment"
+    "   - POST /api/clear - Clear conversation history"
+    "   - GET /api/health - Health check"
+    "   - POST /api/login - User login"
+    "   - POST /api/signup - User signup"
+    "   - GET /api/chat_sessions - Get chat sessions"
+    "   - GET /api/messages/<session_id> - Get messages"
+    "   - DELETE /api/chat_sessions/<session_id> - Delete session"
+    "   - GET /api/wellness/affirmation - Get affirmation"
+    "   - GET /api/wellness/breathing - Get breathing exercise"
+    "   - GET /api/wellness/meditation - Get meditation"
+    "   - GET /api/music/recommend - Get music recommendations"
+    "   - POST /api/journal - Save journal entry"
+    "   - GET /api/journal - Get journal entries"
+    "   - POST /api/goals - Save goal"
+    "   - GET /api/goals - Get goals"
+    "   - PUT /api/goals/<goal_id> - Update goal status"
+    "   - DELETE /api/goals/<goal_id> - Delete goal"
+    "   - GET /api/mood_history - Get mood history"
+    "   - PUT /api/profile - Update profile"
+    "   - POST /api/fcm/register - Register FCM token"
+    "   - POST /api/fcm/send - Send FCM notification"
     app.run(debug=True, port=5000)
